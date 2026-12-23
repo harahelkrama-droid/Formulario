@@ -1,0 +1,6 @@
+{
+  "name": "Tier List & Top 3 da Comunidade",
+  "description": "Votação da comunidade gamer para escolher o Top 3 de personagens de Genshin Impact, Arknights: Endfield e League of Legends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
