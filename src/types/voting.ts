@@ -73,6 +73,7 @@ export interface DisplayCharacter {
   bgFrom: string;
   bgTo: string;
   roleHint?: string;
+  imageUrls?: string[];
 }
 
 export interface VotoEscolhas {

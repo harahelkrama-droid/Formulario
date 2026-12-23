@@ -15,6 +15,7 @@ import {
   getGenshinDisplayCharacters,
   getLoLDisplayCharacters,
 } from '../data';
+import { useLivePortraitData } from '../lib/portraits';
 import {
   ENDFIELD_ELEMENTS,
   ENDFIELD_ELEMENT_THEME,
@@ -68,6 +69,7 @@ export const VotingSection: React.FC<VotingSectionProps> = ({
   const [lolRegion, setLolRegion] = useState<LoLRegion>('Ionia');
 
   const [searchQuery, setSearchQuery] = useState('');
+  const { lolVersion, genshinTick } = useLivePortraitData();
 
   // Resolve current subcategory picks & characters
   const currentCharacters = useMemo(() => {
@@ -77,7 +79,7 @@ export const VotingSection: React.FC<VotingSectionProps> = ({
     if (activeGame === 'endfield') {
       return getEndfieldDisplayCharacters(gender, endfieldRarity, endfieldElement);
     }
-    return getLoLDisplayCharacters(gender, lolRegion);
+    return getLoLDisplayCharacters(gender, lolRegion, lolVersion);
   }, [
     activeGame,
     gender,
@@ -86,6 +88,8 @@ export const VotingSection: React.FC<VotingSectionProps> = ({
     endfieldRarity,
     endfieldElement,
     lolRegion,
+    lolVersion,
+    genshinTick,
   ]);
 
   const filteredCharacters = useMemo(() => {

@@ -2,6 +2,7 @@ import type { GenshinCharacter, GenshinElement, GenshinRarity, Gender } from '..
 
 type SeedEntry = [name: string, gender: Gender, rarity: GenshinRarity, element: GenshinElement];
 
+// Elenco completo até a versão 7.3 (Mondstadt → Liyue → Inazuma → Sumeru → Fontaine → Natlan → Nod-Krai → Snezhnaya 7.0–7.3)
 const SEED: SeedEntry[] = [
   // ================= PYRO =================
   // 5★ Masculino
@@ -41,7 +42,7 @@ const SEED: SeedEntry[] = [
   ['Sigewinne', 'Feminino', '5 Estrelas', 'Hydro'],
   ['Mualani', 'Feminino', '5 Estrelas', 'Hydro'],
   ['Columbina', 'Feminino', '5 Estrelas', 'Hydro'],
-  ['Vodyanitsa', 'Feminino', '5 Estrelas', 'Hydro'],
+  ['Vodyanitsa', 'Feminino', '5 Estrelas', 'Hydro'], // v7.1
   // 4★ Masculino
   ['Xingqiu', 'Masculino', '4 Estrelas', 'Hydro'],
   ['Dahlia', 'Masculino', '4 Estrelas', 'Hydro'],
@@ -52,16 +53,19 @@ const SEED: SeedEntry[] = [
 
   // ================= ANEMO =================
   // 5★ Masculino
+  ['Aether', 'Masculino', '5 Estrelas', 'Anemo'],
   ['Venti', 'Masculino', '5 Estrelas', 'Anemo'],
   ['Xiao', 'Masculino', '5 Estrelas', 'Anemo'],
   ['Kaedehara Kazuha', 'Masculino', '5 Estrelas', 'Anemo'],
   ['Wanderer', 'Masculino', '5 Estrelas', 'Anemo'],
   ['Varka', 'Masculino', '5 Estrelas', 'Anemo'],
   // 5★ Feminino
+  ['Lumine', 'Feminino', '5 Estrelas', 'Anemo'],
   ['Jean', 'Feminino', '5 Estrelas', 'Anemo'],
   ['Xianyun', 'Feminino', '5 Estrelas', 'Anemo'],
   ['Chasca', 'Feminino', '5 Estrelas', 'Anemo'],
   ['Yumemizuki Mizuki', 'Feminino', '5 Estrelas', 'Anemo'],
+  ['Vesna', 'Feminino', '5 Estrelas', 'Anemo'], // v7.1
   // 4★ Masculino
   ['Shikanoin Heizou', 'Masculino', '4 Estrelas', 'Anemo'],
   ['Ifa', 'Masculino', '4 Estrelas', 'Anemo'],
@@ -77,6 +81,7 @@ const SEED: SeedEntry[] = [
   // 5★ Masculino
   ['Cyno', 'Masculino', '5 Estrelas', 'Electro'],
   ['Flins', 'Masculino', '5 Estrelas', 'Electro'],
+  ['Mitya', 'Masculino', '5 Estrelas', 'Electro'], // v7.2
   // 5★ Feminino
   ['Keqing', 'Feminino', '5 Estrelas', 'Electro'],
   ['Raiden Shogun', 'Feminino', '5 Estrelas', 'Electro'],
@@ -84,11 +89,13 @@ const SEED: SeedEntry[] = [
   ['Clorinde', 'Feminino', '5 Estrelas', 'Electro'],
   ['Varesa', 'Feminino', '5 Estrelas', 'Electro'],
   ['Ineffa', 'Feminino', '5 Estrelas', 'Electro'],
+  ['Danica', 'Feminino', '5 Estrelas', 'Electro'], // v7.3
   // 4★ Masculino
   ['Razor', 'Masculino', '4 Estrelas', 'Electro'],
   ['Sethos', 'Masculino', '4 Estrelas', 'Electro'],
   ['Ororon', 'Masculino', '4 Estrelas', 'Electro'],
-  ['Alyosha', 'Masculino', '4 Estrelas', 'Electro'],
+  ['Alyosha', 'Masculino', '4 Estrelas', 'Electro'], // v7.0
+  ['Valeriy', 'Masculino', '4 Estrelas', 'Electro'], // v7.2
   // 4★ Feminino
   ['Lisa', 'Feminino', '4 Estrelas', 'Electro'],
   ['Fischl', 'Feminino', '4 Estrelas', 'Electro'],
@@ -131,6 +138,8 @@ const SEED: SeedEntry[] = [
   ['Escoffier', 'Feminino', '5 Estrelas', 'Cryo'],
   ['Skirk', 'Feminino', '5 Estrelas', 'Cryo'],
   ['Sandrone', 'Feminino', '5 Estrelas', 'Cryo'],
+  ['Odette', 'Feminino', '5 Estrelas', 'Cryo'], // v7.0
+  ['Anastasya (Tsaritsa)', 'Feminino', '5 Estrelas', 'Cryo'], // v7.3
   // 4★ Masculino
   ['Kaeya', 'Masculino', '4 Estrelas', 'Cryo'],
   ['Chongyun', 'Masculino', '4 Estrelas', 'Cryo'],

@@ -22,6 +22,11 @@ import {
 import { ENDFIELD_CHARACTERS } from './endfield';
 import { GENSHIN_CHARACTERS } from './genshin';
 import { LOL_CHAMPIONS } from './lol';
+import {
+  getEndfieldPortraitUrls,
+  getGenshinPortraitUrls,
+  getLoLPortraitUrls,
+} from '../lib/portraits';
 
 import heroBannerImg from '../assets/images/hero_arena_banner_1798062456390.jpg';
 import genshinBannerImg from '../assets/images/game_genshin_banner_1798062457472.jpg';
@@ -99,6 +104,7 @@ export function getGenshinDisplayCharacters(
     color: theme.color,
     bgFrom: theme.bgFrom,
     bgTo: theme.bgTo,
+    imageUrls: getGenshinPortraitUrls(c.name),
   }));
 }
 
@@ -120,12 +126,14 @@ export function getEndfieldDisplayCharacters(
     bgFrom: theme.bgFrom,
     bgTo: theme.bgTo,
     roleHint: c.roleHint,
+    imageUrls: getEndfieldPortraitUrls(c.name),
   }));
 }
 
 export function getLoLDisplayCharacters(
   gender: Gender,
-  region: LoLRegion
+  region: LoLRegion,
+  lolVersion?: string
 ): DisplayCharacter[] {
   const theme = LOL_REGION_THEME[region];
   return LOL_CHAMPIONS.filter(
@@ -138,6 +146,7 @@ export function getLoLDisplayCharacters(
     color: theme.color,
     bgFrom: theme.bgFrom,
     bgTo: theme.bgTo,
+    imageUrls: getLoLPortraitUrls(c.name, lolVersion),
   }));
 }
 
