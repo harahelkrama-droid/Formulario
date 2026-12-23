@@ -23,6 +23,11 @@ import { ENDFIELD_CHARACTERS } from './endfield';
 import { GENSHIN_CHARACTERS } from './genshin';
 import { LOL_CHAMPIONS } from './lol';
 
+import heroBannerImg from '../assets/images/hero_arena_banner_1798062456390.jpg';
+import genshinBannerImg from '../assets/images/game_genshin_banner_1798062457472.jpg';
+import endfieldBannerImg from '../assets/images/game_endfield_banner_1798062457810.jpg';
+import lolBannerImg from '../assets/images/game_lol_banner_1798062458284.jpg';
+
 export const GAME_META: Record<
   GameId,
   {
@@ -40,7 +45,7 @@ export const GAME_META: Record<
     name: 'Genshin Impact',
     shortName: 'Genshin',
     subtitle: '7 Elementos · 4★ e 5★ · Masculino e Feminino',
-    banner: '/src/assets/images/game_genshin_banner_1798062457472.jpg',
+    banner: genshinBannerImg,
     accentColor: '#F59E0B',
     categoryCountLabel: '28 categorias',
   },
@@ -49,7 +54,7 @@ export const GAME_META: Record<
     name: 'Arknights: Endfield',
     shortName: 'Endfield',
     subtitle: '5 Elementos · 6★ e 4/5★ · Masculino e Feminino',
-    banner: '/src/assets/images/game_endfield_banner_1798062457810.jpg',
+    banner: endfieldBannerImg,
     accentColor: '#38BDF8',
     categoryCountLabel: '20 categorias',
   },
@@ -58,13 +63,13 @@ export const GAME_META: Record<
     name: 'League of Legends',
     shortName: 'LoL',
     subtitle: '14 Regiões de Runeterra · Masculino e Feminino',
-    banner: '/src/assets/images/game_lol_banner_1798062458284.jpg',
+    banner: lolBannerImg,
     accentColor: '#818CF8',
     categoryCountLabel: '28 categorias',
   },
 };
 
-export const HERO_BANNER = '/src/assets/images/hero_arena_banner_1798062456390.jpg';
+export const HERO_BANNER = heroBannerImg;
 
 export function getInitials(name: string): string {
   const cleaned = name
