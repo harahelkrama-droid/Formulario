@@ -129,6 +129,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [filterGender, setFilterGender] = useState<Gender | 'Todos'>('Todos');
   const [filterRarity, setFilterRarity] = useState<string>('Todas');
   const [filterGroup, setFilterGroup] = useState<string>('Todos');
+  const [rankingView, setRankingView] = useState<'podium' | 'table'>('podium');
 
   // Participants filters & modal
   const [onlyNamed, setOnlyNamed] = useState(false);
@@ -262,6 +263,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }),
     [records, filterGame, filterGender, filterRarity, filterGroup]
   );
+
+  const groupedRanking = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; group: string; gender: Gender; rarity?: string; items: typeof ranking }
+    >();
+    for (const item of ranking) {
+      const key = `${item.group}::${item.gender}::${item.rarity ?? ''}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        map.set(key, {
+          key,
+          group: item.group,
+          gender: item.gender,
+          rarity: item.rarity,
+          items: [item],
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.group.localeCompare(b.group, 'pt-BR') ||
+      a.gender.localeCompare(b.gender, 'pt-BR') ||
+      (b.rarity ?? '').localeCompare(a.rarity ?? '', 'pt-BR')
+    );
+  }, [ranking]);
 
   const chartData = useMemo(
     () =>
@@ -723,12 +751,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
 
-          <p className="text-xs text-slate-400">
-            Pontuação ponderada:{' '}
-            <span className="font-mono text-amber-300">1º lugar = 3 pts</span> ·{' '}
-            <span className="font-mono text-slate-200">2º lugar = 2 pts</span> ·{' '}
-            <span className="font-mono text-orange-300">3º lugar = 1 pt</span>
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-400">
+              Pontuação ponderada:{' '}
+              <span className="font-mono text-amber-300">1º = 3 pts</span> ·{' '}
+              <span className="font-mono text-slate-200">2º = 2 pts</span> ·{' '}
+              <span className="font-mono text-orange-300">3º = 1 pt</span>
+            </p>
+
+            <div className="inline-flex self-start rounded-lg border border-[#222A3D] bg-[#0C0F16] p-1">
+              <button
+                type="button"
+                onClick={() => setRankingView('podium')}
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  rankingView === 'podium'
+                    ? 'bg-[#252E44] text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Por Categoria (Pódio)
+              </button>
+              <button
+                type="button"
+                onClick={() => setRankingView('table')}
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  rankingView === 'table'
+                    ? 'bg-[#252E44] text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Tabela Geral
+              </button>
+            </div>
+          </div>
 
           {loading ? (
             <div className="space-y-3 rounded-xl border border-[#222A3D] bg-[#131722] p-6">
@@ -749,6 +804,83 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   ? 'Assim que a comunidade começar a enviar votos, o ranking e o gráfico aparecerão aqui automaticamente.'
                   : 'Conecte sua conta Google de administrador acima para consultar os votos salvos.'}
               </p>
+            </div>
+          ) : rankingView === 'podium' ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {groupedRanking.map((cat) => {
+                const color = getGroupColor(cat.group);
+                return (
+                  <div
+                    key={cat.key}
+                    className="rounded-xl border border-[#222A3D] bg-[#131722] p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-[#222A3D] pb-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                          style={{ backgroundColor: color }}
+                          aria-hidden="true"
+                        />
+                        <h3 className="truncate font-display text-sm font-bold text-white">
+                          {cat.group}
+                        </h3>
+                      </div>
+                      <span className="shrink-0 text-[11px] text-slate-400">
+                        {cat.gender}
+                        {cat.rarity ? ` · ${cat.rarity === '5 Estrelas' ? '5★' : cat.rarity === '4 Estrelas' ? '4★' : cat.rarity}` : ''}
+                      </span>
+                    </div>
+
+                    <ol className="mt-3 space-y-2">
+                      {cat.items.slice(0, 6).map((item, idx) => {
+                        const badgeClass =
+                          idx === 0
+                            ? 'bg-amber-400 text-[#090B10]'
+                            : idx === 1
+                              ? 'bg-slate-200 text-[#090B10]'
+                              : idx === 2
+                                ? 'bg-orange-500 text-[#090B10]'
+                                : 'bg-[#1E2638] text-slate-300';
+
+                        return (
+                          <li
+                            key={`${item.name}-${idx}`}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-[#0C0F16]/70 px-3 py-2"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span
+                                className={`inline-flex w-7 shrink-0 items-center justify-center rounded py-0.5 font-mono text-[11px] font-bold tabular-nums ${badgeClass}`}
+                              >
+                                {idx + 1}º
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate text-sm font-medium text-white">
+                                  {item.name}
+                                </div>
+                                <div className="font-mono text-[10px] tabular-nums text-slate-400">
+                                  <span className="text-amber-300">1º: {item.top1}</span>
+                                  {' · '}
+                                  <span className="text-slate-300">2º: {item.top2}</span>
+                                  {' · '}
+                                  <span className="text-orange-300">3º: {item.top3}</span>
+                                </div>
+                              </div>
+                            </div>
+                            <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">
+                              {item.points} <span className="text-[10px] font-normal text-slate-400">pts</span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    {cat.items.length > 6 && (
+                      <p className="mt-2 text-center text-[11px] text-slate-500">
+                        + {cat.items.length - 6} outro(s) votado(s) — veja na Tabela Geral
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
@@ -815,10 +947,48 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
 
-              {/* Ranking Table */}
-              <div className="overflow-hidden rounded-xl border border-[#222A3D] bg-[#131722] xl:col-span-3">
+              {/* Mobile-friendly Ranking Cards (zero horizontal overflow) */}
+              <div className="space-y-2 md:hidden">
+                {ranking.map((item, idx) => (
+                  <div
+                    key={`m-${item.name}-${item.gender}-${item.rarity ?? ''}-${item.group}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#222A3D] bg-[#131722] px-4 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="w-7 shrink-0 font-mono text-xs font-bold tabular-nums text-slate-400">
+                        {idx + 1}º
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-white">
+                          {item.name}
+                        </div>
+                        <div className="truncate text-[11px] text-slate-400">
+                          {item.group} · {item.gender}
+                          {item.rarity ? ` · ${item.rarity}` : ''}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] tabular-nums text-slate-400">
+                          <span className="text-amber-300">1º: {item.top1}</span>
+                          {' · '}
+                          <span className="text-slate-200">2º: {item.top2}</span>
+                          {' · '}
+                          <span className="text-orange-300">3º: {item.top3}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-mono text-base font-bold tabular-nums text-white">
+                        {item.points}
+                      </div>
+                      <div className="text-[10px] text-slate-500">pts</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Ranking Table */}
+              <div className="hidden overflow-hidden rounded-xl border border-[#222A3D] bg-[#131722] md:block xl:col-span-3">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+                  <table className="w-full border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-[#222A3D] bg-[#0C0F16]/60 text-[11px] font-medium text-slate-400">
                         <th className="px-4 py-3">#</th>
@@ -902,80 +1072,137 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </p>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-xl border border-[#222A3D] bg-[#131722]">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[600px] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-[#222A3D] bg-[#0C0F16]/60 text-[11px] font-medium text-slate-400">
-                      <th className="px-4 py-3">Participante / Menção</th>
-                      <th className="px-4 py-3">Data</th>
-                      <th className="px-3 py-3 text-right">Genshin</th>
-                      <th className="px-3 py-3 text-right">Endfield</th>
-                      <th className="px-3 py-3 text-right">LoL</th>
-                      <th className="px-4 py-3 text-right">Total</th>
-                      <th className="px-4 py-3 text-right">Ação</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1D2536]">
-                    {filteredParticipants.map((r, idx) => {
-                      const gCount = countVotesInGame(r.escolhas, 'genshin');
-                      const eCount = countVotesInGame(r.escolhas, 'endfield');
-                      const lCount = countVotesInGame(r.escolhas, 'lol');
-                      const total = countTotalVotes(r.escolhas);
-                      const isNamed = Boolean(r.usuario_nome && r.usuario_nome.trim());
+            <>
+              {/* Mobile Participant Cards */}
+              <div className="space-y-2.5 md:hidden">
+                {filteredParticipants.map((r, idx) => {
+                  const gCount = countVotesInGame(r.escolhas, 'genshin');
+                  const eCount = countVotesInGame(r.escolhas, 'endfield');
+                  const lCount = countVotesInGame(r.escolhas, 'lol');
+                  const total = countTotalVotes(r.escolhas);
+                  const isNamed = Boolean(r.usuario_nome && r.usuario_nome.trim());
 
-                      return (
-                        <tr
-                          key={r.id ?? idx}
-                          className="transition-colors hover:bg-[#191F2E]"
-                        >
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2">
-                              <User
-                                className={`h-3.5 w-3.5 shrink-0 ${
-                                  isNamed ? 'text-amber-400' : 'text-slate-600'
-                                }`}
-                              />
-                              <span
-                                className={`font-medium ${
-                                  isNamed ? 'text-white' : 'italic text-slate-500'
-                                }`}
-                              >
-                                {isNamed ? r.usuario_nome : 'Anônimo'}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-400">
-                            {formatDatePtBr(r.created_at)}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-300">
-                            {gCount}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-300">
-                            {eCount}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-300">
-                            {lCount}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-sm font-semibold tabular-nums text-white">
-                            {total}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedParticipant(r)}
-                              className="rounded-md border border-[#2C364E] bg-[#0C0F16] px-2.5 py-1 text-xs font-medium text-amber-300 transition-colors hover:border-amber-400/50 hover:bg-amber-400/10"
+                  return (
+                    <div
+                      key={`mp-${r.id ?? idx}`}
+                      className="rounded-xl border border-[#222A3D] bg-[#131722] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <User
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                isNamed ? 'text-amber-400' : 'text-slate-600'
+                              }`}
+                            />
+                            <span
+                              className={`truncate font-medium ${
+                                isNamed ? 'text-white' : 'italic text-slate-500'
+                              }`}
                             >
-                              Ver votos
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              {isNamed ? r.usuario_nome : 'Anônimo'}
+                            </span>
+                          </div>
+                          <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-400">
+                            {formatDatePtBr(r.created_at)}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedParticipant(r)}
+                          className="shrink-0 rounded-md border border-[#2C364E] bg-[#0C0F16] px-3 py-1.5 text-xs font-medium text-amber-300"
+                        >
+                          Ver votos
+                        </button>
+                      </div>
+                      <div className="mt-3 flex items-center gap-3 border-t border-[#222A3D] pt-2.5 font-mono text-[11px] tabular-nums text-slate-300">
+                        <span>Genshin: {gCount}</span>
+                        <span>Endfield: {eCount}</span>
+                        <span>LoL: {lCount}</span>
+                        <span className="ml-auto font-bold text-white">Total: {total}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
+
+              {/* Desktop Table */}
+              <div className="hidden overflow-hidden rounded-xl border border-[#222A3D] bg-[#131722] md:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#222A3D] bg-[#0C0F16]/60 text-[11px] font-medium text-slate-400">
+                        <th className="px-4 py-3">Participante / Menção</th>
+                        <th className="px-4 py-3">Data</th>
+                        <th className="px-3 py-3 text-right">Genshin</th>
+                        <th className="px-3 py-3 text-right">Endfield</th>
+                        <th className="px-3 py-3 text-right">LoL</th>
+                        <th className="px-4 py-3 text-right">Total</th>
+                        <th className="px-4 py-3 text-right">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1D2536]">
+                      {filteredParticipants.map((r, idx) => {
+                        const gCount = countVotesInGame(r.escolhas, 'genshin');
+                        const eCount = countVotesInGame(r.escolhas, 'endfield');
+                        const lCount = countVotesInGame(r.escolhas, 'lol');
+                        const total = countTotalVotes(r.escolhas);
+                        const isNamed = Boolean(r.usuario_nome && r.usuario_nome.trim());
+
+                        return (
+                          <tr
+                            key={r.id ?? idx}
+                            className="transition-colors hover:bg-[#191F2E]"
+                          >
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2">
+                                <User
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    isNamed ? 'text-amber-400' : 'text-slate-600'
+                                  }`}
+                                />
+                                <span
+                                  className={`font-medium ${
+                                    isNamed ? 'text-white' : 'italic text-slate-500'
+                                  }`}
+                                >
+                                  {isNamed ? r.usuario_nome : 'Anônimo'}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-400">
+                              {formatDatePtBr(r.created_at)}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-300">
+                              {gCount}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-300">
+                              {eCount}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-300">
+                              {lCount}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-sm font-semibold tabular-nums text-white">
+                              {total}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedParticipant(r)}
+                                className="rounded-md border border-[#2C364E] bg-[#0C0F16] px-2.5 py-1 text-xs font-medium text-amber-300 transition-colors hover:border-amber-400/50 hover:bg-amber-400/10"
+                              >
+                                Ver votos
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
           )}
         </div>
       )}
