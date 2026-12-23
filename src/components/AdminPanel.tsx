@@ -12,17 +12,18 @@ import {
 import {
   ArrowLeft,
   CalendarOff,
-  Check,
-  Copy,
-  Database,
   Download,
   Lock,
+  LogIn,
+  LogOut,
   RefreshCw,
   Search,
+  Trash2,
   User,
   Users,
   X,
 } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
 import {
   GAME_META,
   computeRanking,
@@ -31,10 +32,14 @@ import {
   flattenEscolhas,
 } from '../data';
 import {
-  SUPABASE_SETUP_SQL,
-  fetchAllVotesFromSupabase,
-  isSupabaseConfigured,
-} from '../lib/supabase';
+  ADMIN_EMAIL,
+  deleteVoteFromFirestore,
+  fetchAllVotesFromFirestore,
+  isVerifiedAdminUser,
+  signInAdminWithGoogle,
+  signOutAdmin,
+  subscribeToAuth,
+} from '../lib/firebase';
 import {
   ENDFIELD_ELEMENTS,
   ENDFIELD_ELEMENT_THEME,
@@ -57,7 +62,7 @@ interface AdminPanelProps {
   onAuthenticated: () => void;
 }
 
-// SHA-256 hash of the requested admin passcode so it is not stored as raw plaintext.
+// SHA-256 digest of the requested admin passcode.
 const ADMIN_PASS_HASH =
   '6051fc84a7a0d74c225fb18a496b09952da5642e60723ecae543298edd7d82d6';
 
@@ -103,6 +108,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   isAuthenticated,
   onAuthenticated,
 }) => {
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [verifying, setVerifying] = useState(false);
@@ -110,7 +119,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [records, setRecords] = useState<VotoRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [notConfigured, setNotConfigured] = useState(!isSupabaseConfigured);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Admin navigation tabs
   const [activeTab, setActiveTab] = useState<'ranking' | 'participants'>('ranking');
@@ -125,30 +134,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [onlyNamed, setOnlyNamed] = useState(false);
   const [participantSearch, setParticipantSearch] = useState('');
   const [selectedParticipant, setSelectedParticipant] = useState<VotoRecord | null>(null);
-  const [copiedSql, setCopiedSql] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeToAuth((user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (isVerifiedAdminUser(user)) {
+        onAuthenticated();
+      }
+    });
+    return unsub;
+  }, [onAuthenticated]);
+
+  const hasAdminGoogleSession = isVerifiedAdminUser(firebaseUser);
 
   const loadVotes = useCallback(async () => {
+    if (!hasAdminGoogleSession) {
+      setRecords([]);
+      setFetchError(null);
+      return;
+    }
     setLoading(true);
     setFetchError(null);
-    const result = await fetchAllVotesFromSupabase();
+    const result = await fetchAllVotesFromFirestore();
     if (result.ok) {
       setRecords(result.records);
-      setNotConfigured(false);
     } else {
       setRecords([]);
       setFetchError(result.error);
-      setNotConfigured(Boolean(result.notConfigured));
     }
     setLoading(false);
-  }, []);
+  }, [hasAdminGoogleSession]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      loadVotes();
+    if (isAuthenticated && hasAdminGoogleSession && authReady) {
+      void loadVotes();
     }
-  }, [isAuthenticated, loadVotes]);
+  }, [isAuthenticated, hasAdminGoogleSession, authReady, loadVotes]);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
     setVerifying(true);
@@ -164,6 +188,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setAuthError('Não foi possível validar a senha neste navegador.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      const user = await signInAdminWithGoogle();
+      if (!isVerifiedAdminUser(user)) {
+        await signOutAdmin();
+        setAuthError(
+          `Esta conta (${user.email ?? 'desconhecida'}) não é a conta de administrador autorizada (${ADMIN_EMAIL}).`
+        );
+      } else {
+        onAuthenticated();
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Falha no login Google.';
+      if (!msg.includes('popup-closed-by-user')) {
+        setAuthError(`Erro ao entrar com Google: ${msg}`);
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleDeleteParticipant = async (record: VotoRecord) => {
+    if (!record.id) return;
+    const idStr = String(record.id);
+    setDeletingId(idStr);
+    const res = await deleteVoteFromFirestore(idStr);
+    setDeletingId(null);
+    if (res.ok) {
+      setRecords((prev) => prev.filter((item) => String(item.id) !== idStr));
+      setSelectedParticipant(null);
+    } else {
+      setFetchError(res.error);
     }
   };
 
@@ -215,7 +276,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     [ranking]
   );
 
-  // Available group options based on game
   const groupOptions = useMemo(() => {
     if (filterGame === 'genshin') return GENSHIN_ELEMENTS;
     if (filterGame === 'endfield') return ENDFIELD_ELEMENTS;
@@ -232,7 +292,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return LOL_REGION_THEME[group as keyof typeof LOL_REGION_THEME]?.color ?? '#818CF8';
   };
 
-  // Filtered participants
   const filteredParticipants = useMemo(() => {
     const q = participantSearch.trim().toLowerCase();
     return records.filter((r) => {
@@ -306,17 +365,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   };
 
-  const handleCopySql = async () => {
-    try {
-      await navigator.clipboard.writeText(SUPABASE_SETUP_SQL);
-      setCopiedSql(true);
-      window.setTimeout(() => setCopiedSql(false), 2000);
-    } catch {
-      // Clipboard API fallback ignored silently
-    }
-  };
-
-  // Password Gate
+  // Gate: Password or Google Admin Sign-In
   if (!isAuthenticated) {
     return (
       <section className="mx-auto flex min-h-[75vh] w-full max-w-md items-center justify-center px-4 py-12">
@@ -329,11 +378,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             Área Administrativa
           </h1>
           <p className="mt-1.5 text-sm text-slate-400">
-            Digite a senha de acesso para consultar os resultados, menções e
-            ferramentas de exportação.
+            Entre com sua conta Google de administrador para acessar os votos no
+            Firebase, ou use a senha para visualizar as ferramentas.
           </p>
 
-          <form onSubmit={handleLogin} className="mt-6 space-y-4">
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={signingIn}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-semibold text-[#090B10] transition-colors hover:bg-amber-300 disabled:opacity-60"
+          >
+            <LogIn className="h-4 w-4" />
+            {signingIn ? 'Abrindo login Google...' : 'Entrar com Google (Admin)'}
+          </button>
+
+          <div className="my-5 flex items-center gap-3 text-[11px] text-slate-500">
+            <span className="h-px flex-1 bg-[#222A3D]" />
+            <span>ou digite a senha</span>
+            <span className="h-px flex-1 bg-[#222A3D]" />
+          </div>
+
+          <form onSubmit={handlePasswordLogin} className="space-y-4">
             <div>
               <label
                 htmlFor="admin-password"
@@ -347,7 +412,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder="Digite a senha"
-                autoFocus
                 className="w-full rounded-lg border border-[#2C364E] bg-[#0C0F16] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
               />
             </div>
@@ -367,7 +431,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <button
                 type="submit"
                 disabled={verifying || !passwordInput}
-                className="flex-1 rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-semibold text-[#090B10] transition-colors hover:bg-amber-300 disabled:opacity-50"
+                className="flex-1 rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-400/20 disabled:opacity-50"
               >
                 {verifying ? 'Verificando...' : 'Entrar'}
               </button>
@@ -378,16 +442,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }
 
-  // Authenticated Dashboard
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
       {/* Header */}
       <div className="flex flex-col gap-4 border-b border-[#222A3D] pb-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span>Painel Analítico</span>
-            <span aria-hidden="true">·</span>
-            <span>Tier List &amp; Top 3 da Comunidade</span>
+            <span>Painel Analítico · Firebase Firestore</span>
+            {hasAdminGoogleSession && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-300">{firebaseUser?.email}</span>
+              </>
+            )}
           </div>
           <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-white">
             Resultados &amp; Participantes
@@ -395,15 +462,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={loadVotes}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#2C364E] bg-[#131722] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-[#415072] hover:text-white disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar dados
-          </button>
+          {hasAdminGoogleSession && (
+            <button
+              type="button"
+              onClick={loadVotes}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#2C364E] bg-[#131722] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-[#415072] hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Atualizar dados
+            </button>
+          )}
 
           <button
             type="button"
@@ -434,6 +503,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             Exportar JSON
           </button>
 
+          {hasAdminGoogleSession && (
+            <button
+              type="button"
+              onClick={() => void signOutAdmin()}
+              title="Encerrar sessão Google"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#2C364E] bg-[#0C0F16] px-3 py-2 text-xs font-medium text-slate-400 transition-colors hover:text-white"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onClose}
@@ -445,41 +525,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </div>
 
-      {/* Supabase Setup Alert if not configured or error */}
-      {(notConfigured || fetchError) && (
-        <div className="mt-6 rounded-xl border border-amber-400/30 bg-amber-400/5 p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3">
-              <Database className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-              <div>
-                <h2 className="font-display text-base font-semibold text-amber-100">
-                  {notConfigured
-                    ? 'Conecte seu projeto Supabase para carregar os votos online'
-                    : 'Falha ao consultar a tabela votos'}
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                  {fetchError}
-                </p>
-              </div>
-            </div>
-
-            {notConfigured && (
-              <button
-                type="button"
-                onClick={handleCopySql}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-400/20"
-              >
-                {copiedSql ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedSql ? 'SQL copiado!' : 'Copiar SQL da tabela'}
-              </button>
+      {/* Prompt Google Sign-In when unlocked via password alone */}
+      {!hasAdminGoogleSession && (
+        <div className="mt-6 flex flex-col gap-4 rounded-xl border border-amber-400/35 bg-amber-400/10 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-display text-base font-bold text-white">
+              Confirme sua conta Google para ler os votos privados
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              Por segurança, as regras do Firebase bloqueiam leitura pública dos
+              votos e @ dos participantes. Clique ao lado e entre com{' '}
+              <span className="font-mono text-amber-200">{ADMIN_EMAIL}</span>.
+            </p>
+            {authError && (
+              <p className="mt-2 text-xs font-medium text-rose-300">{authError}</p>
             )}
           </div>
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={signingIn}
+            className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-semibold text-[#090B10] transition-colors hover:bg-amber-300 disabled:opacity-60"
+          >
+            <LogIn className="h-4 w-4" />
+            {signingIn ? 'Conectando...' : 'Conectar Google Admin'}
+          </button>
+        </div>
+      )}
 
-          {notConfigured && (
-            <pre className="mt-4 overflow-x-auto rounded-lg border border-[#222A3D] bg-[#090B10] p-3.5 font-mono text-[11px] leading-relaxed text-slate-300">
-              {SUPABASE_SETUP_SQL}
-            </pre>
-          )}
+      {fetchError && (
+        <div className="mt-6 rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-sm text-rose-100">
+          {fetchError}
         </div>
       )}
 
@@ -559,7 +635,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* 2. Detailed Ranking View */}
       {activeTab === 'ranking' && (
         <div className="mt-6 space-y-6">
-          {/* Filters */}
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#222A3D] bg-[#131722] p-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-400">
@@ -670,8 +745,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 Nenhum voto encontrado para este filtro
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Assim que a comunidade enviar votos (com o Supabase conectado), o
-                ranking e o gráfico aparecerão aqui automaticamente.
+                {hasAdminGoogleSession
+                  ? 'Assim que a comunidade começar a enviar votos, o ranking e o gráfico aparecerão aqui automaticamente.'
+                  : 'Conecte sua conta Google de administrador acima para consultar os votos salvos.'}
               </p>
             </div>
           ) : (
@@ -923,14 +999,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   Enviado em {formatDatePtBr(selectedParticipant.created_at)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedParticipant(null)}
-                aria-label="Fechar modal"
-                className="rounded-lg border border-[#2C364E] p-1.5 text-slate-400 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {selectedParticipant.id && hasAdminGoogleSession && (
+                  <button
+                    type="button"
+                    disabled={deletingId === String(selectedParticipant.id)}
+                    onClick={() => void handleDeleteParticipant(selectedParticipant)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {deletingId === String(selectedParticipant.id)
+                      ? 'Excluindo...'
+                      : 'Excluir voto'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedParticipant(null)}
+                  aria-label="Fechar modal"
+                  className="rounded-lg border border-[#2C364E] p-1.5 text-slate-400 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div className="overflow-y-auto p-6">

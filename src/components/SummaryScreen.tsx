@@ -60,12 +60,12 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
             <h2 className="font-display text-lg font-bold text-white">
               {savedOnline
                 ? 'Votos registrados com sucesso!'
-                : 'Resumo visual gerado (aguardando configuração do Supabase)'}
+                : 'Prévia do seu resumo visual'}
             </h2>
             <p className="mt-0.5 text-sm text-slate-300">
               {savedOnline
-                ? 'Seu Top 3 foi salvo online no banco de dados da comunidade. Tire um print do card abaixo para compartilhar!'
-                : 'Configure SUPABASE_URL e SUPABASE_ANON_KEY para gravar os envios online na tabela votos. Este resumo ainda serve para você tirar print.'}
+                ? 'Seu Top 3 foi salvo online automaticamente no banco de dados da comunidade. Tire um print do card abaixo para compartilhar!'
+                : 'Estas são as escolhas selecionadas até agora. Volte para a votação e clique em "Enviar Meus Votos" para registrar oficialmente.'}
             </p>
           </div>
         </div>
@@ -76,7 +76,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
           className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/15 bg-[#0C0F16]/70 px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-[#191F2E]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Editar escolhas
+          {savedOnline ? 'Voltar ao início' : 'Editar escolhas'}
         </button>
       </div>
 

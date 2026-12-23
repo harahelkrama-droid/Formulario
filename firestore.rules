@@ -1,0 +1,84 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Rede de segurança global: negar tudo por padrão
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'harahelguilherme@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Prazo limite: 26/12/2026 23:59:59 Horário de Brasília (GMT-3) == 2026-12-27T02:59:59Z
+    function isBeforeDeadline() {
+      return request.time <= timestamp.date(2026, 12, 27) + duration.value(10799, 's');
+    }
+
+    function isValidGameCounts(counts) {
+      return counts is map
+        && counts.keys().hasAll(['genshin', 'endfield', 'lol'])
+        && counts.keys().hasOnly(['genshin', 'endfield', 'lol'])
+        && counts.genshin is int && counts.genshin >= 0 && counts.genshin <= 84
+        && counts.endfield is int && counts.endfield >= 0 && counts.endfield <= 60
+        && counts.lol is int && counts.lol >= 0 && counts.lol <= 84;
+    }
+
+    function isValidEscolhas(escolhas) {
+      return escolhas is map
+        && escolhas.keys().hasAll(['genshin', 'endfield', 'lol'])
+        && escolhas.keys().hasOnly(['genshin', 'endfield', 'lol'])
+        && escolhas.genshin is map && escolhas.genshin.size() <= 2
+        && escolhas.endfield is map && escolhas.endfield.size() <= 2
+        && escolhas.lol is map && escolhas.lol.size() <= 2;
+    }
+
+    function isValidVoto(data) {
+      return data.keys().hasAll(['created_at', 'total_votos', 'contagem_jogos', 'escolhas'])
+        && data.keys().hasOnly(['usuario_nome', 'created_at', 'total_votos', 'contagem_jogos', 'escolhas'])
+        && (!('usuario_nome' in data) || data.usuario_nome == null || (data.usuario_nome is string && data.usuario_nome.size() <= 120))
+        && data.created_at is timestamp
+        && data.total_votos is int && data.total_votos >= 1 && data.total_votos <= 228
+        && isValidGameCounts(data.contagem_jogos)
+        && data.total_votos == data.contagem_jogos.genshin + data.contagem_jogos.endfield + data.contagem_jogos.lol
+        && isValidEscolhas(data.escolhas);
+    }
+
+    // Verificação de conexão na inicialização (sem dados sensíveis)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Votos da comunidade:
+    // - Qualquer visitante pode criar 1 voto válido antes do prazo com timestamp do servidor.
+    // - Apenas o administrador verificado pode ler, listar ou excluir votos.
+    // - Registros são imutáveis (update negado).
+    match /votos/{votoId} {
+      allow create: if isValidId(votoId)
+        && isBeforeDeadline()
+        && isValidVoto(incoming())
+        && incoming().created_at == request.time;
+
+      allow get: if isAdmin() && isValidId(votoId);
+      allow list: if isAdmin();
+      allow delete: if isAdmin() && isValidId(votoId);
+      allow update: if false;
+    }
+  }
+}

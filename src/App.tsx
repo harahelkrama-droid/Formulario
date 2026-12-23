@@ -13,7 +13,7 @@ import { Countdown } from './components/Countdown';
 import { SummaryScreen } from './components/SummaryScreen';
 import { VotingSection } from './components/VotingSection';
 import { HERO_BANNER, countTotalVotes, countVotesInGame } from './data';
-import { submitVoteToSupabase } from './lib/supabase';
+import { submitVoteToFirestore } from './lib/firebase';
 import {
   DEADLINE_TIMESTAMP,
   createEmptyEscolhas,
@@ -125,7 +125,7 @@ export default function App() {
     setCanShowPreviewSummary(false);
     setSubmitting(true);
 
-    const result = await submitVoteToSupabase(
+    const result = await submitVoteToFirestore(
       usuarioNome.trim() ? usuarioNome.trim() : null,
       escolhas
     );
@@ -144,9 +144,7 @@ export default function App() {
     } else {
       setSavedOnline(false);
       setSubmitError(result.error);
-      if (result.notConfigured) {
-        setCanShowPreviewSummary(true);
-      }
+      setCanShowPreviewSummary(true);
     }
   };
 

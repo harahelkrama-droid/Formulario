@@ -1,0 +1,42 @@
+{
+  "entities": {
+    "Voto": {
+      "title": "Voto",
+      "description": "Registro de votação Top 3 da comunidade gamer para Genshin Impact, Arknights: Endfield e League of Legends.",
+      "type": "object",
+      "properties": {
+        "usuario_nome": {
+          "type": "string",
+          "description": "Identificação opcional do participante (@, canal do YouTube ou nickname) ou null para voto anônimo.",
+          "maxLength": 120
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data e hora do servidor no momento do envio (request.time)."
+        },
+        "total_votos": {
+          "type": "number",
+          "description": "Quantidade total de personagens selecionados nos três jogos (1 a 250)."
+        },
+        "contagem_jogos": {
+          "type": "object",
+          "description": "Totais de seleções por jogo (genshin, endfield, lol)."
+        },
+        "escolhas": {
+          "type": "object",
+          "description": "Mapa nativo contendo as escolhas ordenadas [1º, 2º, 3º] por jogo, gênero, raridade (quando aplicável) e elemento ou região."
+        }
+      },
+      "required": ["created_at", "total_votos", "contagem_jogos", "escolhas"]
+    }
+  },
+  "firestore": {
+    "/votos/{votoId}": {
+      "schema": {
+        "$ref": "#/entities/Voto"
+      },
+      "description": "Coleção principal de votos enviados pela comunidade antes do prazo de 26/12/2026 às 23:59:59 (GMT-3). Criação pública validada; leitura e exclusão restritas ao administrador."
+    }
+  }
+}
