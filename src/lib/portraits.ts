@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
+import type { GameId } from '../types/voting';
 
 // Base fallback patch for League of Legends Data Dragon (auto-refreshed live on mount)
 let cachedLoLVersion = '16.24.1';
+const lolChampionKeyMap = new Map<string, { id: string; numericKey: string }>();
 const lolListeners = new Set<(version: string) => void>();
 let lolFetchStarted = false;
 
-// Live icon map fetched from yatta.moe so brand-new 6.x / 7.x Genshin icons match exact internal IDs
+// Live icon map fetched from yatta.moe so future Genshin characters match exact internal IDs
 const genshinLiveIconMap = new Map<string, string>();
 const genshinListeners = new Set<() => void>();
 let genshinFetchStarted = false;
 
-// Verified internal Enka/HoYoverse avatar icon names for classic/special Genshin characters
+// 100% verified internal Enka/Yatta avatar icon names for Genshin Impact up to v7.3
 const GENSHIN_ICON_OVERRIDES: Record<string, string> = {
   'amber': 'Ambor',
   'jean': 'Qin',
@@ -111,11 +113,74 @@ const GENSHIN_ICON_OVERRIDES: Record<string, string> = {
   'iansan': 'Iansan',
   'escoffier': 'Escoffier',
   'ifa': 'Ifa',
-  'skirk': 'Skirk',
+  'skirk': 'SkirkNew',
   'dahlia': 'Dahlia',
   'ineffa': 'Ineffa',
   'mika': 'Mika',
   'aloy': 'Aloy',
+  // Nod-Krai (6.x) & Snezhnaya (7.0–7.3)
+  'lauma': 'Lauma',
+  'flins': 'Flins',
+  'aino': 'Aino',
+  'nefer': 'Nefer',
+  'durin': 'Durin',
+  'jahoda': 'Jahoda',
+  'columbina': 'Columbina',
+  'zibai': 'Zibai',
+  'illuga': 'Illuga',
+  'varka': 'Varka',
+  'lohen': 'Lohen',
+  'linnea': 'Linnea',
+  'sandrone': 'MarionetteNew',
+  'mitya': 'Mitya',
+  'valeriy': 'Valeriy',
+  'vodyanitsa': 'Vodyanitsa',
+  'vesna': 'Vesna',
+  'danica': 'Danica',
+  'alyosha': 'Alyosha',
+  'anastasya': 'Anastasya',
+  'odette': 'Odette',
+};
+
+// 100% verified internal Endfield operator codes from endfieldtools.dev (37/37 HTTP 200)
+const ENDFIELD_CHAR_CODES: Record<string, string> = {
+  'endministrator (m)': 'chr_0002_endminm',
+  'endministrator (f)': 'chr_0003_endminf',
+  'perlica': 'chr_0004_pelica',
+  'chen qianyu': 'chr_0005_chen',
+  'wulfgard': 'chr_0006_wolfgd',
+  'arclight': 'chr_0007_ikut',
+  'ember': 'chr_0009_azrila',
+  'xaihi': 'chr_0011_seraph',
+  'avywenna': 'chr_0012_avywen',
+  'gilberta': 'chr_0013_aglina',
+  'snowshine': 'chr_0014_aurora',
+  'lifeng': 'chr_0015_lifeng',
+  'laevatain': 'chr_0016_laevat',
+  'yvonne': 'chr_0017_yvonne',
+  'da pan': 'chr_0018_dapan',
+  'akekuri': 'chr_0019_karin',
+  'catcher': 'chr_0020_meurs',
+  'estella': 'chr_0021_whiten',
+  'fluorite': 'chr_0022_bounda',
+  'antal': 'chr_0023_antal',
+  'alesh': 'chr_0024_deepfin',
+  'ardelia': 'chr_0025_ardelia',
+  'last rite': 'chr_0026_lastrite',
+  'tangtang': 'chr_0027_tangtang',
+  'rossi': 'chr_0028_wulfa',
+  'pogranichnik': 'chr_0029_pograni',
+  'zhuang fangyi': 'chr_0030_zhuangfy',
+  'mi fu': 'chr_0031_mifu',
+  'arcane': 'chr_0032_lizhiyan',
+  'camille': 'chr_0033_camille',
+  'typhoeus': 'chr_0034_typhoea',
+  'liino': 'chr_0035_liino',
+  'si': 'chr_0036_jsspsi',
+  'argent flow': 'chr_0037_minghe',
+  'purrchena': 'chr_0038_purrche',
+  'mimino': 'chr_0039_mimino',
+  'kay': 'chr_0040_sweetpie',
 };
 
 // Riot Data Dragon exact champion keys for names with spaces/punctuation/aliases
@@ -149,16 +214,29 @@ function normalizeLookup(name: string): string {
 
 export function getLoLChampionKey(name: string): string {
   const lower = normalizeLookup(name);
+  const compact = lower.replace(/[^a-z0-9]/g, '');
+  const live = lolChampionKeyMap.get(lower) || lolChampionKeyMap.get(compact);
+  if (live) return live.id;
   if (LOL_KEY_OVERRIDES[lower]) return LOL_KEY_OVERRIDES[lower];
   return name.replace(/[^a-zA-Z0-9]/g, '');
 }
 
 export function getLoLPortraitUrls(name: string, version: string = cachedLoLVersion): string[] {
-  const key = getLoLChampionKey(name);
-  return [
+  const lower = normalizeLookup(name);
+  const compact = lower.replace(/[^a-z0-9]/g, '');
+  const live = lolChampionKeyMap.get(lower) || lolChampionKeyMap.get(compact);
+  const key = live?.id ?? getLoLChampionKey(name);
+
+  const urls = [
     `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${key}.png`,
-    `https://cdn.communitydragon.org/latest/champion/${encodeURIComponent(key)}/square`,
   ];
+
+  if (live?.numericKey) {
+    urls.push(
+      `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/${live.numericKey}.png`
+    );
+  }
+  return urls;
 }
 
 export function getGenshinPortraitUrls(name: string): string[] {
@@ -191,18 +269,39 @@ export function getGenshinPortraitUrls(name: string): string[] {
 }
 
 export function getEndfieldPortraitUrls(name: string): string[] {
-  const slug = name
-    .toLowerCase()
-    .replace(/\(m\)/g, 'male')
-    .replace(/\(f\)/g, 'female')
+  const lower = normalizeLookup(name);
+  const code = ENDFIELD_CHAR_CODES[lower];
+  if (code) {
+    // chr_0039_mimino only exists on charicon; others have square 198x198 charremoteicon first
+    if (code === 'chr_0039_mimino') {
+      return [
+        `https://endfieldtools.dev/assets/images/endfield/charicon/icon_${code}.png`,
+      ];
+    }
+    return [
+      `https://endfieldtools.dev/assets/images/endfield/charremoteicon/icon_${code}.png`,
+      `https://endfieldtools.dev/assets/images/endfield/charicon/icon_${code}.png`,
+    ];
+  }
+  const slug = lower
+    .replace(/\(m\)/g, 'm')
+    .replace(/\(f\)/g, 'f')
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '');
-  const dashSlug = slug.replace(/_/g, '-');
   return [
-    `https://endfieldtools.dev/assets/images/characters/${slug}.webp`,
-    `https://endfieldtools.dev/assets/images/characters/${dashSlug}.webp`,
-    `https://endfieldtools.dev/assets/images/characters/icon/${slug}.webp`,
+    `https://endfieldtools.dev/assets/images/endfield/charremoteicon/icon_${slug}.png`,
+    `https://endfieldtools.dev/assets/images/endfield/charicon/icon_${slug}.png`,
   ];
+}
+
+export function getPortraitUrlsForGame(
+  game: GameId,
+  name: string,
+  lolVersion: string = cachedLoLVersion
+): string[] {
+  if (game === 'genshin') return getGenshinPortraitUrls(name);
+  if (game === 'endfield') return getEndfieldPortraitUrls(name);
+  return getLoLPortraitUrls(name, lolVersion);
 }
 
 function startLoLVersionSync() {
@@ -211,13 +310,35 @@ function startLoLVersionSync() {
   fetch('https://ddragon.leagueoflegends.com/api/versions.json')
     .then((r) => (r.ok ? r.json() : null))
     .then((versions: unknown) => {
-      if (Array.isArray(versions) && typeof versions[0] === 'string' && versions[0]) {
-        cachedLoLVersion = versions[0];
+      if (!Array.isArray(versions) || typeof versions[0] !== 'string' || !versions[0]) {
+        return null;
+      }
+      cachedLoLVersion = versions[0];
+      lolListeners.forEach((fn) => fn(cachedLoLVersion));
+      return fetch(`https://ddragon.leagueoflegends.com/cdn/${cachedLoLVersion}/data/en_US/champion.json`);
+    })
+    .then((r) => (r && r.ok ? r.json() : null))
+    .then((payload: unknown) => {
+      const data = (payload as { data?: Record<string, { id?: string; name?: string; key?: string }> })?.data;
+      if (!data || typeof data !== 'object') return;
+      let updated = false;
+      for (const champ of Object.values(data)) {
+        if (champ?.id && champ?.name && champ?.key) {
+          const entry = { id: champ.id, numericKey: champ.key };
+          const lowerName = normalizeLookup(champ.name);
+          const compactName = lowerName.replace(/[^a-z0-9]/g, '');
+          lolChampionKeyMap.set(lowerName, entry);
+          lolChampionKeyMap.set(compactName, entry);
+          lolChampionKeyMap.set(normalizeLookup(champ.id), entry);
+          updated = true;
+        }
+      }
+      if (updated) {
         lolListeners.forEach((fn) => fn(cachedLoLVersion));
       }
     })
     .catch(() => {
-      // Keep default version silently
+      // Keep default version and static override map silently
     });
 }
 

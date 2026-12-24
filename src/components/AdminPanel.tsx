@@ -31,6 +31,8 @@ import {
   countVotesInGame,
   flattenEscolhas,
 } from '../data';
+import { getPortraitUrlsForGame, useLivePortraitData } from '../lib/portraits';
+import { CharacterAvatar } from './CharacterAvatar';
 import {
   ADMIN_EMAIL,
   deleteVoteFromFirestore,
@@ -129,7 +131,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [filterGender, setFilterGender] = useState<Gender | 'Todos'>('Todos');
   const [filterRarity, setFilterRarity] = useState<string>('Todas');
   const [filterGroup, setFilterGroup] = useState<string>('Todos');
-  const [rankingView, setRankingView] = useState<'podium' | 'table'>('podium');
+  const [rankingView, setRankingView] = useState<'podium' | 'chart'>('podium');
+
+  const { lolVersion, genshinTick } = useLivePortraitData();
 
   // Participants filters & modal
   const [onlyNamed, setOnlyNamed] = useState(false);
@@ -264,32 +268,93 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     [records, filterGame, filterGender, filterRarity, filterGroup]
   );
 
-  const groupedRanking = useMemo(() => {
-    const map = new Map<
-      string,
-      { key: string; group: string; gender: Gender; rarity?: string; items: typeof ranking }
-    >();
-    for (const item of ranking) {
-      const key = `${item.group}::${item.gender}::${item.rarity ?? ''}`;
-      const existing = map.get(key);
-      if (existing) {
-        existing.items.push(item);
-      } else {
-        map.set(key, {
-          key,
-          group: item.group,
-          gender: item.gender,
-          rarity: item.rarity,
-          items: [item],
-        });
+  const groupOptions = useMemo(() => {
+    if (filterGame === 'genshin') return GENSHIN_ELEMENTS;
+    if (filterGame === 'endfield') return ENDFIELD_ELEMENTS;
+    return LOL_REGIONS;
+  }, [filterGame]);
+
+  const getGroupTheme = useCallback(
+    (group: string): { color: string; bgFrom: string; bgTo: string } => {
+      if (filterGame === 'genshin') {
+        return (
+          GENSHIN_ELEMENT_THEME[group as keyof typeof GENSHIN_ELEMENT_THEME] ?? {
+            color: '#F59E0B',
+            bgFrom: '#451A03',
+            bgTo: '#1C1917',
+          }
+        );
       }
-    }
-    return Array.from(map.values()).sort((a, b) =>
-      a.group.localeCompare(b.group, 'pt-BR') ||
-      a.gender.localeCompare(b.gender, 'pt-BR') ||
-      (b.rarity ?? '').localeCompare(a.rarity ?? '', 'pt-BR')
-    );
-  }, [ranking]);
+      if (filterGame === 'endfield') {
+        return (
+          ENDFIELD_ELEMENT_THEME[group as keyof typeof ENDFIELD_ELEMENT_THEME] ?? {
+            color: '#38BDF8',
+            bgFrom: '#0C4A6E',
+            bgTo: '#0F172A',
+          }
+        );
+      }
+      return (
+        LOL_REGION_THEME[group as keyof typeof LOL_REGION_THEME] ?? {
+          color: '#818CF8',
+          bgFrom: '#1E1B4B',
+          bgTo: '#0F172A',
+        }
+      );
+    },
+    [filterGame]
+  );
+
+  const getGroupColor = useCallback(
+    (group: string): string => getGroupTheme(group).color,
+    [getGroupTheme]
+  );
+
+  // Organize ranking strictly by Element/Region -> 2 separated categories (Feminino / Masculino) -> Rarity (when applicable) -> Top 3 only
+  const elementSections = useMemo(() => {
+    const activeGroups =
+      filterGroup === 'Todos' ? [...groupOptions] : [filterGroup];
+    const activeGenders: Gender[] =
+      filterGender === 'Todos' ? ['Feminino', 'Masculino'] : [filterGender];
+    const rarityOrder: string[] =
+      filterGame === 'genshin'
+        ? filterRarity === 'Todas'
+          ? [...GENSHIN_RARITIES]
+          : [filterRarity]
+        : filterGame === 'endfield'
+          ? filterRarity === 'Todas'
+            ? [...ENDFIELD_RARITIES]
+            : [filterRarity]
+          : [''];
+
+    return activeGroups
+      .map((group) => {
+        const inGroup = ranking.filter((item) => item.group === group);
+        if (inGroup.length === 0) return null;
+
+        const categories = activeGenders.map((gender) => {
+          const inGender = inGroup.filter((item) => item.gender === gender);
+          const buckets = rarityOrder.map((rarity) => {
+            const items = inGender
+              .filter((item) => (rarity ? item.rarity === rarity : true))
+              .slice(0, 3);
+            return { rarity, items };
+          });
+          const hasVotes = buckets.some((b) => b.items.length > 0);
+          return { gender, buckets, hasVotes };
+        });
+
+        return {
+          group,
+          theme: getGroupTheme(group),
+          categories,
+        };
+      })
+      .filter((section): section is NonNullable<typeof section> => section !== null);
+  }, [ranking, filterGroup, groupOptions, filterGender, filterGame, filterRarity, getGroupTheme]);
+
+  // Pre-cache portrait trigger when live sync completes
+  const activePortraitVersion = `${lolVersion}-${genshinTick}`;
 
   const chartData = useMemo(
     () =>
@@ -303,22 +368,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       })),
     [ranking]
   );
-
-  const groupOptions = useMemo(() => {
-    if (filterGame === 'genshin') return GENSHIN_ELEMENTS;
-    if (filterGame === 'endfield') return ENDFIELD_ELEMENTS;
-    return LOL_REGIONS;
-  }, [filterGame]);
-
-  const getGroupColor = (group: string): string => {
-    if (filterGame === 'genshin') {
-      return GENSHIN_ELEMENT_THEME[group as keyof typeof GENSHIN_ELEMENT_THEME]?.color ?? '#F59E0B';
-    }
-    if (filterGame === 'endfield') {
-      return ENDFIELD_ELEMENT_THEME[group as keyof typeof ENDFIELD_ELEMENT_THEME]?.color ?? '#38BDF8';
-    }
-    return LOL_REGION_THEME[group as keyof typeof LOL_REGION_THEME]?.color ?? '#818CF8';
-  };
 
   const filteredParticipants = useMemo(() => {
     const q = participantSearch.trim().toLowerCase();
@@ -662,38 +711,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       {/* 2. Detailed Ranking View */}
       {activeTab === 'ranking' && (
-        <div className="mt-6 space-y-6">
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#222A3D] bg-[#131722] p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-400">
-                Jogo
-              </label>
-              <select
-                value={filterGame}
-                onChange={(e) => {
-                  const next = e.target.value as GameId;
-                  setFilterGame(next);
-                  setFilterRarity('Todas');
-                  setFilterGroup('Todos');
-                }}
-                className="w-full rounded-lg border border-[#2C364E] bg-[#0C0F16] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-              >
-                <option value="genshin">Genshin Impact</option>
-                <option value="endfield">Arknights: Endfield</option>
-                <option value="lol">League of Legends</option>
-              </select>
-            </div>
+        <div className="mt-6 space-y-6" data-portrait-sync={activePortraitVersion}>
+          {/* Quick Game Switcher Tabs */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {(['genshin', 'endfield', 'lol'] as GameId[]).map((gameId) => {
+              const isSelected = filterGame === gameId;
+              const votesCount =
+                gameId === 'genshin'
+                  ? metrics.genshinVotes
+                  : gameId === 'endfield'
+                    ? metrics.endfieldVotes
+                    : metrics.lolVotes;
+              return (
+                <button
+                  key={gameId}
+                  type="button"
+                  onClick={() => {
+                    setFilterGame(gameId);
+                    setFilterRarity('Todas');
+                    setFilterGroup('Todos');
+                  }}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-left transition-colors ${
+                    isSelected
+                      ? 'border-amber-400/70 bg-[#191F2E] text-white'
+                      : 'border-[#222A3D] bg-[#131722] text-slate-400 hover:border-[#37435F] hover:text-slate-200'
+                  }`}
+                >
+                  <span className="truncate font-display text-sm font-bold">
+                    {GAME_META[gameId].name}
+                  </span>
+                  <span
+                    className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
+                      isSelected ? 'text-amber-300' : 'text-slate-500'
+                    }`}
+                  >
+                    {votesCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#222A3D] bg-[#131722] p-4 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-400">
-                Gênero
+                Categoria (Gênero)
               </label>
               <select
                 value={filterGender}
                 onChange={(e) => setFilterGender(e.target.value as Gender | 'Todos')}
                 className="w-full rounded-lg border border-[#2C364E] bg-[#0C0F16] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
               >
-                <option value="Todos">Todos</option>
+                <option value="Todos">Ambas (Feminino e Masculino)</option>
                 {GENDERS.map((g) => (
                   <option key={g} value={g}>
                     {g}
@@ -753,7 +822,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-400">
-              Pontuação ponderada:{' '}
+              Exibindo apenas o <span className="font-semibold text-white">Top 3</span> ·{' '}
               <span className="font-mono text-amber-300">1º = 3 pts</span> ·{' '}
               <span className="font-mono text-slate-200">2º = 2 pts</span> ·{' '}
               <span className="font-mono text-orange-300">3º = 1 pt</span>
@@ -769,18 +838,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Por Categoria (Pódio)
+                {filterGame === 'lol' ? 'Regiões (Top 3)' : 'Elementos (Top 3)'}
               </button>
               <button
                 type="button"
-                onClick={() => setRankingView('table')}
+                onClick={() => setRankingView('chart')}
                 className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  rankingView === 'table'
+                  rankingView === 'chart'
                     ? 'bg-[#252E44] text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Tabela Geral
+                Gráfico
               </button>
             </div>
           </div>
@@ -801,238 +870,207 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </p>
               <p className="mt-1 text-xs text-slate-400">
                 {hasAdminGoogleSession
-                  ? 'Assim que a comunidade começar a enviar votos, o ranking e o gráfico aparecerão aqui automaticamente.'
+                  ? 'Assim que a comunidade começar a enviar votos, o Top 3 por categoria aparecerá aqui automaticamente.'
                   : 'Conecte sua conta Google de administrador acima para consultar os votos salvos.'}
               </p>
             </div>
           ) : rankingView === 'podium' ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {groupedRanking.map((cat) => {
-                const color = getGroupColor(cat.group);
-                return (
-                  <div
-                    key={cat.key}
-                    className="rounded-xl border border-[#222A3D] bg-[#131722] p-4"
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-[#222A3D] pb-2.5">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                          style={{ backgroundColor: color }}
-                          aria-hidden="true"
-                        />
-                        <h3 className="truncate font-display text-sm font-bold text-white">
-                          {cat.group}
-                        </h3>
-                      </div>
-                      <span className="shrink-0 text-[11px] text-slate-400">
-                        {cat.gender}
-                        {cat.rarity ? ` · ${cat.rarity === '5 Estrelas' ? '5★' : cat.rarity === '4 Estrelas' ? '4★' : cat.rarity}` : ''}
-                      </span>
+            <div className="space-y-5">
+              {elementSections.map((section) => (
+                <div
+                  key={section.group}
+                  className="overflow-hidden rounded-2xl border border-[#222A3D] bg-[#131722]"
+                >
+                  {/* Element / Region Header */}
+                  <div className="flex items-center justify-between gap-3 border-b border-[#222A3D] bg-[#0C0F16]/60 px-5 py-3.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-sm"
+                        style={{ backgroundColor: section.theme.color }}
+                        aria-hidden="true"
+                      />
+                      <h3 className="truncate font-display text-base font-bold text-white">
+                        {section.group}
+                      </h3>
                     </div>
-
-                    <ol className="mt-3 space-y-2">
-                      {cat.items.slice(0, 6).map((item, idx) => {
-                        const badgeClass =
-                          idx === 0
-                            ? 'bg-amber-400 text-[#090B10]'
-                            : idx === 1
-                              ? 'bg-slate-200 text-[#090B10]'
-                              : idx === 2
-                                ? 'bg-orange-500 text-[#090B10]'
-                                : 'bg-[#1E2638] text-slate-300';
-
-                        return (
-                          <li
-                            key={`${item.name}-${idx}`}
-                            className="flex items-center justify-between gap-2 rounded-lg bg-[#0C0F16]/70 px-3 py-2"
-                          >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <span
-                                className={`inline-flex w-7 shrink-0 items-center justify-center rounded py-0.5 font-mono text-[11px] font-bold tabular-nums ${badgeClass}`}
-                              >
-                                {idx + 1}º
-                              </span>
-                              <div className="min-w-0">
-                                <div className="truncate text-sm font-medium text-white">
-                                  {item.name}
-                                </div>
-                                <div className="font-mono text-[10px] tabular-nums text-slate-400">
-                                  <span className="text-amber-300">1º: {item.top1}</span>
-                                  {' · '}
-                                  <span className="text-slate-300">2º: {item.top2}</span>
-                                  {' · '}
-                                  <span className="text-orange-300">3º: {item.top3}</span>
-                                </div>
-                              </div>
-                            </div>
-                            <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">
-                              {item.points} <span className="text-[10px] font-normal text-slate-400">pts</span>
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                    {cat.items.length > 6 && (
-                      <p className="mt-2 text-center text-[11px] text-slate-500">
-                        + {cat.items.length - 6} outro(s) votado(s) — veja na Tabela Geral
-                      </p>
-                    )}
+                    <span className="shrink-0 text-[11px] font-medium text-slate-400">
+                      Top 3 por categoria
+                    </span>
                   </div>
-                );
-              })}
+
+                  {/* Two Separated Categories: Feminino | Masculino */}
+                  <div
+                    className={`grid grid-cols-1 divide-y divide-[#222A3D] ${
+                      section.categories.length > 1
+                        ? 'md:grid-cols-2 md:divide-x md:divide-y-0'
+                        : ''
+                    }`}
+                  >
+                    {section.categories.map((cat) => (
+                      <div key={cat.gender} className="p-4 sm:p-5">
+                        <div className="mb-3 flex items-center justify-between border-b border-[#1D2536] pb-2">
+                          <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-200">
+                            {cat.gender}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {GAME_META[filterGame].shortName}
+                          </span>
+                        </div>
+
+                        {!cat.hasVotes ? (
+                          <p className="py-5 text-center text-xs text-slate-500">
+                            Nenhum voto registrado nesta categoria ainda.
+                          </p>
+                        ) : (
+                          <div className="space-y-4">
+                            {cat.buckets.map((bucket) => {
+                              if (bucket.items.length === 0) return null;
+                              const shortRarity =
+                                bucket.rarity === '5 Estrelas'
+                                  ? '5★'
+                                  : bucket.rarity === '4 Estrelas'
+                                    ? '4★'
+                                    : bucket.rarity === '6 Estrelas'
+                                      ? '6★'
+                                      : bucket.rarity;
+
+                              return (
+                                <div key={bucket.rarity || 'all'}>
+                                  {shortRarity && (
+                                    <div className="mb-2 text-[11px] font-semibold text-slate-400">
+                                      {shortRarity}
+                                    </div>
+                                  )}
+                                  <ol className="space-y-2">
+                                    {bucket.items.map((item, idx) => {
+                                      const badgeClass =
+                                        idx === 0
+                                          ? 'bg-amber-400 text-[#090B10]'
+                                          : idx === 1
+                                            ? 'bg-slate-200 text-[#090B10]'
+                                            : 'bg-orange-500 text-[#090B10]';
+
+                                      const portraitUrls = getPortraitUrlsForGame(
+                                        filterGame,
+                                        item.name,
+                                        lolVersion
+                                      );
+
+                                      return (
+                                        <li
+                                          key={`${item.name}-${idx}`}
+                                          className="flex items-center justify-between gap-2.5 rounded-xl border border-[#1E2638] bg-[#0C0F16]/80 px-3 py-2"
+                                        >
+                                          <div className="flex min-w-0 items-center gap-2.5">
+                                            <span
+                                              className={`inline-flex h-6 w-7 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold tabular-nums ${badgeClass}`}
+                                            >
+                                              {idx + 1}º
+                                            </span>
+                                            <CharacterAvatar
+                                              name={item.name}
+                                              imageUrls={portraitUrls}
+                                              color={section.theme.color}
+                                              bgFrom={section.theme.bgFrom}
+                                              bgTo={section.theme.bgTo}
+                                              sizeClassName="h-10 w-10"
+                                              textClassName="text-xs"
+                                              roundedClassName="rounded-md"
+                                            />
+                                            <div className="min-w-0">
+                                              <div className="truncate text-sm font-semibold text-white">
+                                                {item.name}
+                                              </div>
+                                              <div className="font-mono text-[10px] tabular-nums text-slate-400">
+                                                <span className="text-amber-300">1º: {item.top1}</span>
+                                                {' · '}
+                                                <span className="text-slate-300">2º: {item.top2}</span>
+                                                {' · '}
+                                                <span className="text-orange-300">3º: {item.top3}</span>
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">
+                                            {item.points}{' '}
+                                            <span className="text-[10px] font-normal text-slate-400">
+                                              pts
+                                            </span>
+                                          </span>
+                                        </li>
+                                      );
+                                    })}
+                                  </ol>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
-              {/* Bar Chart */}
-              <div className="rounded-xl border border-[#222A3D] bg-[#131722] p-5 xl:col-span-2">
-                <h3 className="font-display text-base font-semibold text-white">
-                  Top 12 por Pontuação
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  {GAME_META[filterGame].name}
-                </p>
+            <div className="rounded-xl border border-[#222A3D] bg-[#131722] p-5">
+              <h3 className="font-display text-base font-semibold text-white">
+                Destaques por Pontuação
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {GAME_META[filterGame].name} · {filterGroup === 'Todos' ? (filterGame === 'lol' ? 'Todas as regiões' : 'Todos os elementos') : filterGroup}
+              </p>
 
-                <div className="mt-4 h-[360px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={chartData}
-                      layout="vertical"
-                      margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-                    >
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        horizontal={false}
-                        stroke="#222A3D"
-                      />
-                      <XAxis
-                        type="number"
-                        stroke="#64748B"
-                        fontSize={11}
-                        allowDecimals={false}
-                      />
-                      <YAxis
-                        type="category"
-                        dataKey="name"
-                        width={108}
-                        stroke="#CBD5E1"
-                        fontSize={11}
-                        tickLine={false}
-                      />
-                      <Tooltip
-                        cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                        contentStyle={{
-                          backgroundColor: '#0C0F16',
-                          borderColor: '#2C364E',
-                          borderRadius: '8px',
-                          fontSize: '12px',
-                          color: '#F8FAFC',
-                        }}
-                        formatter={(value: unknown) => [`${value} pts`, 'Pontuação']}
-                      />
-                      <Bar dataKey="points" radius={[0, 6, 6, 0]} maxBarSize={22}>
-                        {chartData.map((entry, index) => (
-                          <Cell
-                            key={`cell-${index}`}
-                            fill={
-                              index === 0
-                                ? '#FBBF24'
-                                : getGroupColor(entry.group)
-                            }
-                          />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              {/* Mobile-friendly Ranking Cards (zero horizontal overflow) */}
-              <div className="space-y-2 md:hidden">
-                {ranking.map((item, idx) => (
-                  <div
-                    key={`m-${item.name}-${item.gender}-${item.rarity ?? ''}-${item.group}`}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[#222A3D] bg-[#131722] px-4 py-3"
+              <div className="mt-4 h-[360px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartData}
+                    layout="vertical"
+                    margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="w-7 shrink-0 font-mono text-xs font-bold tabular-nums text-slate-400">
-                        {idx + 1}º
-                      </span>
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-white">
-                          {item.name}
-                        </div>
-                        <div className="truncate text-[11px] text-slate-400">
-                          {item.group} · {item.gender}
-                          {item.rarity ? ` · ${item.rarity}` : ''}
-                        </div>
-                        <div className="mt-0.5 font-mono text-[10px] tabular-nums text-slate-400">
-                          <span className="text-amber-300">1º: {item.top1}</span>
-                          {' · '}
-                          <span className="text-slate-200">2º: {item.top2}</span>
-                          {' · '}
-                          <span className="text-orange-300">3º: {item.top3}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="font-mono text-base font-bold tabular-nums text-white">
-                        {item.points}
-                      </div>
-                      <div className="text-[10px] text-slate-500">pts</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Desktop Ranking Table */}
-              <div className="hidden overflow-hidden rounded-xl border border-[#222A3D] bg-[#131722] md:block xl:col-span-3">
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-[#222A3D] bg-[#0C0F16]/60 text-[11px] font-medium text-slate-400">
-                        <th className="px-4 py-3">#</th>
-                        <th className="px-4 py-3">Personagem</th>
-                        <th className="px-4 py-3">Categoria</th>
-                        <th className="px-3 py-3 text-right">1º</th>
-                        <th className="px-3 py-3 text-right">2º</th>
-                        <th className="px-3 py-3 text-right">3º</th>
-                        <th className="px-4 py-3 text-right">Pontos</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#1D2536]">
-                      {ranking.map((item, idx) => (
-                        <tr
-                          key={`${item.name}-${item.gender}-${item.rarity ?? ''}-${item.group}`}
-                          className="transition-colors hover:bg-[#191F2E]"
-                        >
-                          <td className="px-4 py-3 font-mono text-xs font-bold tabular-nums text-slate-400">
-                            {idx + 1}º
-                          </td>
-                          <td className="px-4 py-3 font-medium text-white">
-                            {item.name}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-400">
-                            {item.group} · {item.gender}
-                            {item.rarity ? ` · ${item.rarity}` : ''}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-amber-300">
-                            {item.top1}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-200">
-                            {item.top2}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-orange-300">
-                            {item.top3}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-white">
-                            {item.points}
-                          </td>
-                        </tr>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      horizontal={false}
+                      stroke="#222A3D"
+                    />
+                    <XAxis
+                      type="number"
+                      stroke="#64748B"
+                      fontSize={11}
+                      allowDecimals={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={112}
+                      stroke="#CBD5E1"
+                      fontSize={11}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                      contentStyle={{
+                        backgroundColor: '#0C0F16',
+                        borderColor: '#2C364E',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                        color: '#F8FAFC',
+                      }}
+                      formatter={(value: unknown) => [`${value} pts`, 'Pontuação']}
+                    />
+                    <Bar dataKey="points" radius={[0, 6, 6, 0]} maxBarSize={22}>
+                      {chartData.map((entry, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={
+                            index === 0
+                              ? '#FBBF24'
+                              : getGroupColor(entry.group)
+                          }
+                        />
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
             </div>
           )}

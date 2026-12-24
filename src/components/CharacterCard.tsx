@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Check } from 'lucide-react';
-import { getInitials } from '../data';
 import type { DisplayCharacter } from '../types/voting';
+import { CharacterAvatar } from './CharacterAvatar';
 
 interface CharacterCardProps {
   character: DisplayCharacter;
@@ -50,27 +50,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = ({
   onToggle,
 }) => {
   const rankStyle = rank ? RANK_STYLES[rank] : null;
-  const initials = getInitials(character.name);
   const isBlocked = disabled && rank === null;
-
-  const urlsKey = character.imageUrls?.join('|') ?? '';
-  const [urlIndex, setUrlIndex] = useState(0);
-  const [imageLoaded, setImageLoaded] = useState(false);
-
-  useEffect(() => {
-    setUrlIndex(0);
-    setImageLoaded(false);
-  }, [urlsKey]);
-
-  const activeUrl =
-    character.imageUrls && urlIndex < character.imageUrls.length
-      ? character.imageUrls[urlIndex]
-      : null;
-
-  const handleImageError = () => {
-    setImageLoaded(false);
-    setUrlIndex((prev) => prev + 1);
-  };
 
   return (
     <button
@@ -93,58 +73,15 @@ export const CharacterCard: React.FC<CharacterCardProps> = ({
       ].join(' ')}
     >
       {/* Portrait frame with automatic element/region initials fallback */}
-      <div
-        className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 font-display text-base font-bold tracking-tight text-white transition-transform duration-150 group-hover:scale-[1.03]"
-        style={{
-          background: `linear-gradient(135deg, ${character.bgFrom} 0%, ${character.bgTo} 100%)`,
-          boxShadow: rank ? `inset 0 0 0 1px ${character.color}66` : undefined,
-        }}
-      >
-        {/* Stylized fallback shown while loading or if portrait URL is unavailable */}
-        <svg
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
-          viewBox="0 0 48 48"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M0 10V0h10M48 38v10H38"
-            stroke={character.color}
-            strokeWidth="2"
-          />
-          <circle
-            cx="24"
-            cy="24"
-            r="17"
-            stroke={character.color}
-            strokeWidth="0.75"
-            strokeDasharray="3 4"
-            opacity="0.45"
-          />
-        </svg>
-        <span
-          className={`relative z-0 transition-opacity duration-200 ${
-            imageLoaded ? 'opacity-0' : 'opacity-100'
-          }`}
-          style={{ color: '#F8FAFC' }}
-        >
-          {initials}
-        </span>
-
-        {activeUrl && (
-          <img
-            src={activeUrl}
-            alt={character.name}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onLoad={() => setImageLoaded(true)}
-            onError={handleImageError}
-            className={`absolute inset-0 z-10 h-full w-full object-cover object-top transition-opacity duration-200 ${
-              imageLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        )}
+      <div className="shrink-0 transition-transform duration-150 group-hover:scale-[1.03]">
+        <CharacterAvatar
+          name={character.name}
+          imageUrls={character.imageUrls}
+          color={character.color}
+          bgFrom={character.bgFrom}
+          bgTo={character.bgTo}
+          ringColor={rank ? `${character.color}66` : undefined}
+        />
       </div>
 
       {/* Character Info — clean unboxed metadata */}
