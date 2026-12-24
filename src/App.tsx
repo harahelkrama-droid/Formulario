@@ -10,6 +10,7 @@ import {
 import { AdminPanel } from './components/AdminPanel';
 import { ClosedScreen } from './components/ClosedScreen';
 import { Countdown } from './components/Countdown';
+import { PromoPlayer } from './components/PromoPlayer';
 import { SummaryScreen } from './components/SummaryScreen';
 import { VotingSection } from './components/VotingSection';
 import { HERO_BANNER, countTotalVotes, countVotesInGame } from './data';
@@ -22,7 +23,7 @@ import {
 
 const DRAFT_STORAGE_KEY = 'tierlist_top3_draft_v1';
 
-type ViewMode = 'voting' | 'summary' | 'admin';
+type ViewMode = 'voting' | 'summary' | 'admin' | 'promo';
 
 function loadDraftEscolhas(): VotoEscolhas {
   try {
@@ -43,6 +44,7 @@ function loadDraftEscolhas(): VotoEscolhas {
 export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('promo') === 'true') return 'promo';
     return params.get('admin') === 'true' ? 'admin' : 'voting';
   });
 
@@ -97,6 +99,16 @@ export default function App() {
     const url = new URL(window.location.href);
     if (url.searchParams.has('admin')) {
       url.searchParams.delete('admin');
+      window.history.replaceState({}, '', url.toString());
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleClosePromo = () => {
+    setViewMode('voting');
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('promo')) {
+      url.searchParams.delete('promo');
       window.history.replaceState({}, '', url.toString());
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -168,6 +180,10 @@ export default function App() {
     setViewMode('voting');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  if (viewMode === 'promo') {
+    return <PromoPlayer onExit={handleClosePromo} />;
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[#090B10] text-slate-100">
