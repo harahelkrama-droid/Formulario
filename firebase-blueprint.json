@@ -36,7 +36,7 @@
       "schema": {
         "$ref": "#/entities/Voto"
       },
-      "description": "Coleção principal de votos enviados pela comunidade antes do prazo de 26/12/2026 às 23:59:59 (GMT-3). Criação pública validada; leitura e exclusão restritas ao administrador."
+      "description": "Coleção principal de votos enviados pela comunidade antes do prazo de 02/01/2027 às 23:59:59 (GMT-3). Criação pública validada; leitura e exclusão restritas ao administrador."
     }
   }
 }

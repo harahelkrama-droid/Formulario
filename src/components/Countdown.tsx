@@ -81,7 +81,7 @@ export const Countdown: React.FC<CountdownProps> = ({ onExpire, compact = false 
     <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
       <span className="inline-flex items-center gap-1.5 text-slate-300">
         <Clock className="h-3.5 w-3.5 text-amber-400" />
-        Encerra em 26/12/2026 às 23:59 (Brasília)
+        Encerra em 02/01/2027 às 23:59 (Brasília)
       </span>
       <span aria-hidden="true" className="hidden text-slate-600 sm:inline">
         ·

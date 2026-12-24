@@ -89,7 +89,7 @@ export interface VotoRecord {
   escolhas: VotoEscolhas;
 }
 
-export const DEADLINE_ISO = '2026-12-26T23:59:59-03:00';
+export const DEADLINE_ISO = '2027-01-02T23:59:59-03:00';
 export const DEADLINE_TIMESTAMP = new Date(DEADLINE_ISO).getTime();
 
 export const GENDERS: Gender[] = ['Masculino', 'Feminino'];

@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Download,
+  Loader2,
   Lock,
   Pause,
   Play,
@@ -12,7 +14,13 @@ import {
   Video,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
+import {
+  renderPromoVideo,
+  type ExportProgress,
+  type ExportResult,
+} from '../lib/promoVideoRenderer';
 import { GAME_META, HERO_BANNER } from '../data';
 import {
   getEndfieldPortraitUrls,
@@ -242,11 +250,22 @@ export const PromoPlayer: React.FC<PromoPlayerProps> = ({ onExit }) => {
   const [muted, setMuted] = useState(false);
   const [recordMode, setRecordMode] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [lastExport, setLastExport] = useState<ExportResult | null>(null);
 
+  const exportAbortRef = useRef<AbortController | null>(null);
   const audioRef = useRef<ReturnType<typeof createAudioEngine> | null>(null);
   const firedCuesRef = useRef<Set<string>>(new Set());
   const lastFrameRef = useRef<number | null>(null);
   const { lolVersion } = useLivePortraitData();
+
+  useEffect(() => {
+    return () => {
+      exportAbortRef.current?.abort();
+    };
+  }, []);
 
   if (!audioRef.current) {
     audioRef.current = createAudioEngine();
@@ -338,6 +357,60 @@ export const PromoPlayer: React.FC<PromoPlayerProps> = ({ onExit }) => {
     } catch {
       // Clipboard blocked silently
     }
+  };
+
+  const triggerDownload = (result: ExportResult) => {
+    const url = URL.createObjectURL(result.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = result.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  const handleDownloadVideo = async () => {
+    if (exporting) return;
+    setExportError(null);
+    setPlaying(false);
+    setExporting(true);
+    setExportProgress({
+      phase: 'loading',
+      percent: 2,
+      message: 'Preparando renderização 9:16...',
+    });
+
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+
+    try {
+      const result = await renderPromoVideo(
+        lolVersion,
+        (p) => setExportProgress(p),
+        controller.signal
+      );
+      setLastExport(result);
+      triggerDownload(result);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setExportError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível exportar o vídeo neste navegador.'
+        );
+      }
+      setExportProgress(null);
+    } finally {
+      setExporting(false);
+      exportAbortRef.current = null;
+    }
+  };
+
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+    setExporting(false);
+    setExportProgress(null);
   };
 
   // Current scene & dynamic caption
@@ -713,7 +786,7 @@ export const PromoPlayer: React.FC<PromoPlayerProps> = ({ onExit }) => {
 
             <div className="relative z-10 flex w-full flex-col items-center">
               <div className="font-mono text-xs font-bold uppercase tracking-widest text-rose-400">
-                Encerra em 26/12 às 23:59
+                Encerra em 02/01 às 23:59
               </div>
               <h2 className="mt-3 font-display text-[30px] font-extrabold leading-[1.05] text-white">
                 SALVE O SEU <span className="text-amber-400">FAVORITO</span> AGORA!
@@ -758,24 +831,71 @@ export const PromoPlayer: React.FC<PromoPlayerProps> = ({ onExit }) => {
 
       {/* External Controls (hidden during Record Mode) */}
       {!recordMode && (
-        <div className="mt-3 flex w-full max-w-[440px] flex-col gap-2 px-3 pb-3 sm:px-0 sm:pb-0">
+        <div className="mt-3 flex w-full max-w-[460px] flex-col gap-2 px-3 pb-3 sm:px-0 sm:pb-0">
+          {exporting && exportProgress && (
+            <div className="rounded-xl border border-amber-400/40 bg-[#131722] p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-2 font-medium text-amber-200">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {exportProgress.message}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCancelExport}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#2C364E] px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
+                >
+                  <X className="h-3 w-3" /> Cancelar
+                </button>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#0C0F16]">
+                <div
+                  className="h-full rounded-full bg-amber-400 transition-all duration-150"
+                  style={{ width: `${exportProgress.percent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {exportError && (
+            <p className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-200">
+              {exportError}
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                if (time >= TOTAL_DURATION) handleRestart();
-                else setPlaying((p) => !p);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-[#090B10] hover:bg-amber-300"
+              disabled={exporting}
+              onClick={() => void handleDownloadVideo()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-extrabold text-[#090B10] transition-colors hover:bg-amber-300 disabled:opacity-50"
             >
-              {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              {playing ? 'Pausar' : time >= TOTAL_DURATION ? 'Rever' : 'Continuar'}
+              {exporting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              {exporting ? 'Gerando...' : 'Baixar vídeo'}
             </button>
 
             <button
               type="button"
+              disabled={exporting}
+              onClick={() => {
+                if (time >= TOTAL_DURATION) handleRestart();
+                else setPlaying((p) => !p);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C364E] bg-[#131722] px-3 py-2 text-xs font-semibold text-white hover:border-[#475678] disabled:opacity-50"
+            >
+              {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {playing ? 'Pausar' : time >= TOTAL_DURATION ? 'Rever' : 'Play'}
+            </button>
+
+            <button
+              type="button"
+              disabled={exporting}
               onClick={handleRestart}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C364E] bg-[#131722] px-3 py-2 text-xs font-medium text-slate-200 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C364E] bg-[#131722] px-2.5 py-2 text-xs font-medium text-slate-200 hover:text-white disabled:opacity-50"
+              aria-label="Reiniciar"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
@@ -783,7 +903,7 @@ export const PromoPlayer: React.FC<PromoPlayerProps> = ({ onExit }) => {
             <button
               type="button"
               onClick={() => setMuted((m) => !m)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C364E] bg-[#131722] px-3 py-2 text-xs font-medium text-slate-200 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C364E] bg-[#131722] px-2.5 py-2 text-xs font-medium text-slate-200 hover:text-white"
               aria-label={muted ? 'Ativar som' : 'Desativar som'}
             >
               {muted ? <VolumeX className="h-3.5 w-3.5 text-rose-400" /> : <Volume2 className="h-3.5 w-3.5 text-emerald-400" />}
@@ -791,11 +911,12 @@ export const PromoPlayer: React.FC<PromoPlayerProps> = ({ onExit }) => {
 
             <button
               type="button"
+              disabled={exporting}
               onClick={handleStartRecordMode}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20 disabled:opacity-50"
             >
               <Video className="h-3.5 w-3.5" />
-              Modo Gravação
+              Tela limpa
             </button>
 
             <button
@@ -810,14 +931,26 @@ export const PromoPlayer: React.FC<PromoPlayerProps> = ({ onExit }) => {
             <button
               type="button"
               onClick={onExit}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#2C364E] bg-[#0C0F16] px-3 py-2 text-xs font-medium text-slate-400 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#2C364E] bg-[#0C0F16] px-2.5 py-2 text-xs font-medium text-slate-400 hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Sair
             </button>
           </div>
+
+          {lastExport && !exporting && (
+            <button
+              type="button"
+              onClick={() => triggerDownload(lastExport)}
+              className="mx-auto inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Pronto ({lastExport.filename}) — baixar novamente
+            </button>
+          )}
+
           <p className="text-center font-mono text-[10px] tabular-nums text-slate-500">
-            {time.toFixed(1)}s / {TOTAL_DURATION}s · No Modo Gravação, toque na tela para mostrar os controles
+            {time.toFixed(1)}s / {TOTAL_DURATION}s · Exportação 720×1280 (9:16) com efeitos sonoros
           </p>
         </div>
       )}

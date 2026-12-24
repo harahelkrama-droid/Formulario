@@ -168,7 +168,7 @@ export async function submitVoteToFirestore(
       return {
         ok: false,
         error:
-          'Envio bloqueado pelo servidor. Verifique se o prazo de 26/12/2026 às 23:59:59 (Brasília) ainda está aberto e tente novamente.',
+          'Envio bloqueado pelo servidor. Verifique se o prazo de 02/01/2027 às 23:59:59 (Brasília) ainda está aberto e tente novamente.',
       };
     }
     try {

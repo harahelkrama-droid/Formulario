@@ -25,9 +25,9 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
-    // Prazo limite: 26/12/2026 23:59:59 Horário de Brasília (GMT-3) == 2026-12-27T02:59:59Z
+    // Prazo limite: 02/01/2027 23:59:59 Horário de Brasília (GMT-3) == 2027-01-03T02:59:59Z
     function isBeforeDeadline() {
-      return request.time <= timestamp.date(2026, 12, 27) + duration.value(10799, 's');
+      return request.time <= timestamp.date(2027, 1, 3) + duration.value(10799, 's');
     }
 
     function isValidGameCounts(counts) {

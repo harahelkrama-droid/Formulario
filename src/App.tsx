@@ -122,7 +122,7 @@ export default function App() {
 
   const handleSubmitVotes = async () => {
     if (isPublicLocked) {
-      setSubmitError('A votação foi encerrada em 26/12/2026 às 23:59:59 (Brasília).');
+      setSubmitError('A votação foi encerrada em 02/01/2027 às 23:59:59 (Brasília).');
       return;
     }
 
@@ -479,7 +479,7 @@ export default function App() {
       <footer className="border-t border-[#1D2434] bg-[#090B10]">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:px-6">
           <div className="text-center sm:text-left">
-            Tier List &amp; Top 3 da Comunidade · Votação aberta até 26/12/2026
+            Tier List &amp; Top 3 da Comunidade · Votação aberta até 02/01/2027
             às 23:59 (Horário de Brasília)
           </div>
 

@@ -557,7 +557,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-indigo-400/35 bg-indigo-500/10 px-3.5 py-2 text-xs font-medium text-indigo-200 transition-colors hover:bg-indigo-500/20"
           >
             <CalendarOff className="h-3.5 w-3.5" />
-            Testar Tela Pós-26/12
+            Testar Tela Pós-02/01
           </button>
 
           <button

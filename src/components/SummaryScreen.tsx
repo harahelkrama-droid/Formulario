@@ -212,7 +212,7 @@ export const SummaryScreen: React.FC<SummaryScreenProps> = ({
 
         {/* Footer inside screenshot card */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#222A3D] bg-[#131722]/60 px-6 py-4 text-xs text-slate-400 sm:px-8">
-          <span>Votação aberta até 26/12/2026 às 23:59 (Horário de Brasília)</span>
+          <span>Votação aberta até 02/01/2027 às 23:59 (Horário de Brasília)</span>
           <span className="font-mono text-slate-500">Top 3 · Comunidade Gamer</span>
         </div>
       </div>

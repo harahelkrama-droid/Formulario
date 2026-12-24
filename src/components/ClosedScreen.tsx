@@ -32,7 +32,7 @@ export const ClosedScreen: React.FC<ClosedScreenProps> = ({
           </div>
 
           <p className="text-xs font-medium tracking-wide text-amber-300/90">
-            Tier List &amp; Top 3 da Comunidade · Prazo finalizado em 26/12/2026
+            Tier List &amp; Top 3 da Comunidade · Prazo finalizado em 02/01/2027
           </p>
 
           <h1 className="text-balance mt-4 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
@@ -42,7 +42,7 @@ export const ClosedScreen: React.FC<ClosedScreenProps> = ({
           <p className="mt-4 text-[15px] leading-relaxed text-slate-300">
             O período público de envios foi concluído em{' '}
             <span className="font-mono font-medium tabular-nums text-slate-100">
-              26/12/2026 às 23:59:59
+              02/01/2027 às 23:59:59
             </span>{' '}
             (Horário de Brasília). Obrigado a todos os jogadores que
             participaram e ajudaram a montar o ranking oficial da comunidade.
@@ -51,7 +51,7 @@ export const ClosedScreen: React.FC<ClosedScreenProps> = ({
           {isPreviewMode && onExitPreview && (
             <div className="mt-8 flex flex-col items-center gap-3 border-t border-white/10 pt-6">
               <p className="text-xs text-slate-400">
-                Você está visualizando a simulação da tela pós-26/12/2026 (modo
+                Você está visualizando a simulação da tela pós-02/01/2027 (modo
                 administrador).
               </p>
               <button
